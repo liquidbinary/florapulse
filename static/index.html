@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <meta name="theme-color" content="#050811" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>FloraPulse — Plant Health Camera Monitor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css?v=12" />
+</head>
+<body>
+  <canvas id="bgParticles" aria-hidden="true"></canvas>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <div>
+        <h1>FloraPulse</h1>
+        <p id="plantSubtitle" class="subtitle">Monitoring: Monstera Deliciosa</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="connBadge" class="pill pill-neutral">Connecting...</span>
+      <span id="aiBadge" class="pill pill-muted">AI: Key Needed</span>
+      <button id="openSettingsBtn" class="btn btn-secondary">Settings</button>
+    </div>
+  </header>
+
+  <main class="grid">
+    <!-- Left Column: Camera & Source Controls -->
+    <section class="card camera-card">
+      <div class="card-header">
+        <h2>Live Camera Feed</h2>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span class="muted" style="font-size:0.75rem;">Spectrum:</span>
+          <select id="viewModeSelect" class="select-sm">
+            <option value="normal" selected>Normal (RGB)</option>
+            <option value="mask">CV Foliage Mask</option>
+            <option value="exg">ExG Chlorophyll Map</option>
+            <option value="gli">GLI Vigor Map</option>
+            <option value="light">Light Intensity Map</option>
+            <option value="red">Red Channel</option>
+            <option value="green">Green Channel</option>
+            <option value="blue">Blue Channel</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="video-wrap">
+        <img id="streamImg" src="/api/stream" alt="Live Plant Feed" />
+      </div>
+
+      <div class="action-bar">
+        <button id="analyzeAiBtn" class="btn btn-primary">Capture &amp; Diagnose (CV + AI)</button>
+        <button id="analyzeCvBtn" class="btn btn-secondary">Quick CV Check</button>
+        <button id="openCompareBtn" class="btn btn-secondary">Compare</button>
+      </div>
+
+      <div class="cam-settings-panel">
+        <div class="cam-settings-head">
+          <h3>Camera Settings</h3>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button id="saveCamConfigBtn" class="btn btn-primary btn-sm">Save Camera Settings</button>
+            <button id="resetCamSettingsBtn" class="btn btn-secondary btn-sm">Reset</button>
+          </div>
+        </div>
+        <div class="cam-toggles">
+          <label class="toggle">
+            <input type="checkbox" id="flipToggle" checked />
+            <span>Flip 180°</span>
+          </label>
+          <label class="toggle">
+            <input type="checkbox" id="mirrorToggle" />
+            <span>Mirror Horizontal</span>
+          </label>
+          <label class="toggle">
+            <span>Resolution</span>
+            <select id="camResolution" class="select-sm">
+              <option value="640x480">640×480 (SD)</option>
+              <option value="1280x720" selected>1280×720 (720p HD)</option>
+              <option value="1920x1080">1920×1080 (1080p FHD)</option>
+            </select>
+          </label>
+          <label class="toggle">
+            <span>FPS</span>
+            <select id="camFps" class="select-sm">
+              <option value="15">15 FPS</option>
+              <option value="24">24 FPS</option>
+              <option value="30" selected>30 FPS</option>
+              <option value="60">60 FPS</option>
+            </select>
+          </label>
+        </div>
+        <div class="cam-sliders">
+          <label class="slider-row">
+            <span>Brightness <strong id="valBrightness">0</strong></span>
+            <input id="camBrightness" type="range" min="-100" max="100" step="2" value="0" />
+          </label>
+          <label class="slider-row">
+            <span>Contrast <strong id="valContrast">1.00</strong></span>
+            <input id="camContrast" type="range" min="0.5" max="2.0" step="0.05" value="1.0" />
+          </label>
+          <label class="slider-row">
+            <span>Saturation <strong id="valSaturation">1.00</strong></span>
+            <input id="camSaturation" type="range" min="0.0" max="2.0" step="0.05" value="1.0" />
+          </label>
+          <label class="slider-row">
+            <span>Digital Zoom <strong id="valZoom">1.0x</strong></span>
+            <input id="camZoom" type="range" min="1.0" max="3.0" step="0.1" value="1.0" />
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Metrics, AI Diagnosis & History -->
+    <section class="right-col">
+      <div class="card metrics-card">
+        <div class="card-header">
+          <h2>Live Plant Vitals (Local CV)</h2>
+          <span id="lightPill" class="pill pill-neutral">Light: --</span>
+        </div>
+
+        <div class="kpi-row">
+          <div class="kpi">
+            <span class="kpi-label">Health Score</span>
+            <span id="kpiHealth" class="kpi-value">--</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Canopy Coverage</span>
+            <span id="kpiCanopy" class="kpi-value">--%</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Excess Green (ExG)</span>
+            <span id="kpiExg" class="kpi-value">--</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Green Leaf Index</span>
+            <span id="kpiGli" class="kpi-value">--</span>
+          </div>
+        </div>
+
+        <div class="breakdown">
+          <div class="breakdown-labels">
+            <span id="lblGreen">Healthy Green: --%</span>
+            <span id="lblYellow">Yellowing: --%</span>
+            <span id="lblBrown">Dry/Brown: --%</span>
+          </div>
+          <div class="bar-track">
+            <div id="barGreen" class="bar-seg green" style="width:0%"></div>
+            <div id="barYellow" class="bar-seg yellow" style="width:0%"></div>
+            <div id="barBrown" class="bar-seg red" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card ai-card">
+        <div class="card-header">
+          <h2>AI Plant Pathologist (Gemini)</h2>
+          <span id="aiStatusPill" class="pill pill-neutral">Idle</span>
+        </div>
+        <div id="aiContent" class="ai-body">
+          <p class="muted">Click <strong>Capture &amp; Diagnose (CV + AI)</strong> to run a visual health assessment, species check, and care plan.</p>
+        </div>
+      </div>
+
+      <div class="card history-card">
+        <div class="card-header" style="flex-wrap:wrap;gap:8px;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <h2>Health &amp; Growth Trend</h2>
+            <span id="growthPill" class="pill pill-neutral">Growth: --</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <select id="quickAutoSnap" class="select-sm" title="Auto-Capture Interval">
+              <option value="0">Auto-Snap: Off</option>
+              <option value="15">Auto-Snap: 15m</option>
+              <option value="30" selected>Auto-Snap: 30m</option>
+              <option value="60">Auto-Snap: 60m</option>
+            </select>
+            <button id="timelapseGifBtn" class="btn btn-secondary btn-sm">Time-Lapse GIF</button>
+            <button id="timelapseMp4Btn" class="btn btn-secondary btn-sm">MP4</button>
+            <label class="toggle" title="Auto-align all frames to your latest camera angle">
+              <input type="checkbox" id="timelapseAlignToggle" checked />
+              <span>Align</span>
+            </label>
+            <button id="archiveZipBtn" class="btn btn-secondary btn-sm">Archive (.zip)</button>
+            <span id="historyCount" class="muted">0 checks</span>
+          </div>
+        </div>
+        <svg id="trendChart" viewBox="0 0 520 120" class="trend-svg"></svg>
+        <div id="historyList" class="history-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Snapshot Viewer Modal -->
+  <div id="snapshotModal" class="modal" hidden>
+    <div class="modal-card modal-wide">
+      <div class="card-header">
+        <h2 id="snapModalTitle">Snapshot Viewer</h2>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button id="snapPrevBtn" class="btn btn-secondary btn-sm">← Prev</button>
+          <button id="snapNextBtn" class="btn btn-secondary btn-sm">Next →</button>
+          <a id="snapDownloadLink" class="btn btn-secondary btn-sm" download>Download</a>
+          <button id="snapDeleteBtn" class="btn btn-secondary btn-sm" style="color:#fda4af;border-color:rgba(244,63,94,0.4);">Delete</button>
+          <button id="closeSnapModalBtn" class="btn btn-secondary btn-sm">Close</button>
+        </div>
+      </div>
+      <div class="compare-stage">
+        <img id="snapModalImg" alt="Saved Snapshot" />
+      </div>
+      <div id="snapModalMeta" class="hint" style="margin-top:10px;line-height:1.5;"></div>
+    </div>
+  </div>
+
+  <!-- Compare Modal -->
+  <div id="compareModal" class="modal" hidden>
+    <div class="modal-card modal-wide">
+      <div class="card-header">
+        <h2>Yesterday vs. Today Comparison</h2>
+        <div style="display:flex;gap:12px;align-items:center;">
+          <label class="toggle">
+            <input type="checkbox" id="compareAlignToggle" checked />
+            <span>Auto-Align</span>
+          </label>
+          <button id="closeCompareBtn" class="btn btn-secondary btn-sm">Close</button>
+        </div>
+      </div>
+      <div class="compare-controls">
+        <div class="field" style="flex:1;margin:0;">
+          <span>Before (Earlier Snapshot)</span>
+          <div style="display:flex;gap:6px;">
+            <select id="compareBeforeDay" class="select-sm" style="flex:0 0 auto;"></select>
+            <select id="compareBeforeSelect" class="select-sm" style="flex:1;min-width:0;"></select>
+          </div>
+        </div>
+        <div class="field" style="flex:1;margin:0;">
+          <span>After (Current / Newer)</span>
+          <div style="display:flex;gap:6px;">
+            <select id="compareAfterDay" class="select-sm" style="flex:0 0 auto;"></select>
+            <select id="compareAfterSelect" class="select-sm" style="flex:1;min-width:0;"></select>
+          </div>
+        </div>
+      </div>
+      <div id="compareDelta" class="hint" style="margin:8px 0;"></div>
+      <div class="compare-stage" id="compareStage">
+        <img id="compareAfterImg" alt="After" />
+        <div id="compareBeforeWrap" class="compare-before-wrap">
+          <img id="compareBeforeImg" alt="Before" />
+        </div>
+        <div id="compareDivider" class="compare-divider"></div>
+      </div>
+      <input id="compareSlider" type="range" min="0" max="100" value="50" style="width:100%;margin-top:10px;accent-color:var(--accent);" />
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal" hidden>
+    <div class="modal-card">
+      <div class="card-header">
+        <h2>Monitor Settings</h2>
+        <button id="closeSettingsBtn" class="btn btn-secondary">Close</button>
+      </div>
+      <label class="field">
+        <span>Plant Name</span>
+        <input id="setPlantName" type="text" placeholder="Skunk Auto (DWC)" />
+      </label>
+      <label class="field">
+        <span>Grow Notebook / Strain Context (fed into Gemini AI)</span>
+        <textarea id="setGrowNotes" rows="4" placeholder="Paste your Skunk Auto notebook summary, DWC pH/EC targets, feeding schedule, or day log..."></textarea>
+      </label>
+      <label class="field">
+        <span>Gemini API Key (for AI Diagnosis)</span>
+        <input id="setApiKey" type="password" placeholder="AIza..." />
+      </label>
+      <label class="field">
+        <span>Auto-Snapshot Interval (minutes, 0 = manual)</span>
+        <input id="setInterval" type="number" min="0" max="1440" value="30" />
+      </label>
+      <div class="modal-actions">
+        <button id="saveSettingsBtn" class="btn btn-primary">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js?v=17"></script>
+</body>
+</html>
