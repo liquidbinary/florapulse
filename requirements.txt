@@ -1,0 +1,7 @@
+fastapi
+uvicorn[standard]
+opencv-python-headless
+numpy
+pillow
+google-genai
+python-multipart
