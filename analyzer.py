@@ -75,28 +75,21 @@ def compute_cv_metrics(
     green_mask = cv2.morphologyEx(green_mask, cv2.MORPH_OPEN, kernel)
     green_mask = cv2.bitwise_and(green_mask, active_mask)
 
-    # Keep only connected plant foliage near the center (drops stray algae/pebble specks)
+    # Keep all significant plant leaf components inside the center scan zone
+    # (prevents a shadowed petiole from splitting off a real leaf, while dropping tiny specks)
     if cv2.countNonZero(green_mask) > 0:
-        bridged = cv2.morphologyEx(green_mask, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+        bridged = cv2.morphologyEx(green_mask, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
         num_labels, labels, stats, centroids = cv2.connectedComponentsWithStats(bridged, connectivity=8)
         if num_labels > 1:
-            # Score each component by area weighted by proximity to frame center
-            frame_cx, frame_cy = w / 2.0, h / 2.0
-            best_label = -1
-            best_score = -1.0
+            areas = [float(stats[lbl, cv2.CC_STAT_AREA]) for lbl in range(1, num_labels)]
+            max_area = max(areas) if areas else 0.0
+            min_keep = max(45.0, max_area * 0.04)
+            keep_region = np.zeros((h, w), dtype=np.uint8)
             for lbl in range(1, num_labels):
-                area = float(stats[lbl, cv2.CC_STAT_AREA])
-                if area < 25:
-                    continue
-                dx = (centroids[lbl][0] - frame_cx) / w
-                dy = (centroids[lbl][1] - frame_cy) / h
-                dist2 = dx * dx + dy * dy
-                score = area / (1.0 + 12.0 * dist2)
-                if score > best_score:
-                    best_score = score
-                    best_label = lbl
-            if best_label > 0:
-                keep_region = cv2.dilate((labels == best_label).astype(np.uint8) * 255, np.ones((5, 5), np.uint8))
+                if float(stats[lbl, cv2.CC_STAT_AREA]) >= min_keep:
+                    keep_region[labels == lbl] = 255
+            if cv2.countNonZero(keep_region) > 0:
+                keep_region = cv2.dilate(keep_region, np.ones((5, 5), np.uint8))
                 green_mask = cv2.bitwise_and(green_mask, keep_region)
             else:
                 green_mask[:] = 0
